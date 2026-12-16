@@ -12,7 +12,7 @@
 const ANIO = 2027;
 const DIAS_POR_PERSONA = 23;
 // Meses en los que la empresa no deja coger vacaciones (1 = enero … 12 = diciembre)
-const MESES_BLOQUEADOS = [1, 2, 11, 12];
+const MESES_BLOQUEADOS = [11, 12];
 // Reparto por semestre: lo normal es 13 + 10 o 10 + 13, con 1 de margen → máximo 14 en un semestre
 const MAX_SEMESTRE = 14;
 const OBJETIVO_SEMESTRE = '10 o 13';

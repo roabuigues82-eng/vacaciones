@@ -12,7 +12,7 @@ Aplicación web gratuita (Google Sheets + Apps Script) para que un equipo elija 
 
 **Reglas que comprueba**
 - 23 días laborables por persona (lunes a viernes; fines de semana y festivos no cuentan).
-- Meses bloqueados (por defecto enero, febrero, noviembre y diciembre).
+- Meses bloqueados (por defecto noviembre y diciembre).
 - Reparto por semestre: máximo 14 días en un semestre (13/10 o 10/13 con un día de margen).
 - 4 semanas completas de lunes a viernes + los días restantes juntos (pegados a una semana o dentro de otra semana). Si una semana tiene festivo, ese día va el lunes siguiente o junto a los días sueltos.
 - Máximo 2 semanas con festivo por persona.
@@ -55,7 +55,7 @@ Al principio de `Code.gs`:
 ```js
 const ANIO = 2027;
 const DIAS_POR_PERSONA = 23;
-const MESES_BLOQUEADOS = [1, 2, 11, 12];
+const MESES_BLOQUEADOS = [11, 12];
 const MAX_SEMESTRE = 14;
 const MAX_SEMANAS_FESTIVO = 2;
 ```
