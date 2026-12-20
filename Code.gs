@@ -346,6 +346,7 @@ function guardar(cred, anadir, quitar) {
     const quitados = mios.filter(k => quitar.indexOf(k) >= 0);
     if (nuevos.length || quitados.length) {
       try { avisar_(t2, yo.nombre, nuevos, quitados); } catch (e) { console.log('No se pudo enviar el aviso: ' + e); }
+      try { programarPdf_(); } catch (e) { console.log('No se pudo programar el PDF: ' + e); }
     }
     const registro = Utilities.formatDate(ahora, Session.getScriptTimeZone(), "dd/MM/yyyy 'a las' HH:mm");
     return { ok: true, registro: registro, vista: vista_(t2, t2.personas.find(p => p.nombre === yo.nombre)) };
@@ -622,22 +623,71 @@ function generarHojaImprimir_() {
   return sh;
 }
 
+const PARAMS_PDF = '&size=A4&portrait=false&scale=4&gridlines=false&printtitle=false&sheetnames=false&pagenum=UNDEFINED' +
+  '&top_margin=0.3&bottom_margin=0.3&left_margin=0.3&right_margin=0.3&horizontal_alignment=CENTER';
+
+function exportarPdf_(ss, gid) {
+  const url = 'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=pdf' + (gid != null ? '&gid=' + gid : '') + PARAMS_PDF;
+  return UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } }).getBlob();
+}
+
+function guardarEnDrive_(blob, nombre) {
+  const viejos = DriveApp.getFilesByName(nombre);
+  while (viejos.hasNext()) viejos.next().setTrashed(true);
+  return DriveApp.createFile(blob.setName(nombre));
+}
+
+/** PDF de 2 páginas: 1) calendario por meses (Imprimir) y 2) Planificación para RRHH. */
+function pdfCompleto_() {
+  const t = leerTodo_();
+  const ss = SpreadsheetApp.getActive();
+  const imp = generarHojaImprimir_();
+  const plan = generarPlanificacion_();
+  // Planificación justo después de Imprimir, para que salga en ese orden
+  if (plan.getIndex() !== imp.getIndex() + 1) {
+    ss.setActiveSheet(plan);
+    ss.moveActiveSheet(imp.getIndex() + (plan.getIndex() > imp.getIndex() ? 1 : 0));
+  }
+  // Se ocultan un momento las demás pestañas para exportar solo estas dos
+  const ocultadas = [];
+  ss.getSheets().forEach(sh => {
+    if (sh.getSheetId() !== imp.getSheetId() && sh.getSheetId() !== plan.getSheetId() && !sh.isSheetHidden()) {
+      sh.hideSheet(); ocultadas.push(sh);
+    }
+  });
+  SpreadsheetApp.flush();
+  let blob;
+  try {
+    blob = exportarPdf_(ss, null);
+  } finally {
+    ocultadas.forEach(sh => sh.showSheet());
+    SpreadsheetApp.flush();
+  }
+  const nombre = 'Vacaciones ' + ANIO + ' - calendario y planificación' + (t.tienda ? ' - ' + t.tienda : '') + '.pdf';
+  return guardarEnDrive_(blob, nombre);
+}
+
+/** Se ejecuta sola ~1 minuto después de que alguien guarde (si guardan varias seguidas, solo una vez). */
+function actualizarPdfs() {
+  ScriptApp.getProjectTriggers().forEach(tr => { if (tr.getHandlerFunction() === 'actualizarPdfs') ScriptApp.deleteTrigger(tr); });
+  pdfCompleto_();
+}
+
+function programarPdf_() {
+  const ya = ScriptApp.getProjectTriggers().some(tr => tr.getHandlerFunction() === 'actualizarPdfs');
+  if (!ya) ScriptApp.newTrigger('actualizarPdfs').timeBased().after(60 * 1000).create();
+}
+
 /** Desde la vista de encargada: crea el PDF en tu Drive y devuelve el enlace. */
 function pdfAdmin(cred, tipo) {
   const t = leerTodo_();
   const quien = identificar_(t, cred);
   if (!quien.admin) throw new Error('Solo la encargada puede descargar el PDF.');
   const ss = SpreadsheetApp.getActive();
+  if (!tipo || tipo === 'completo') return pdfCompleto_().getUrl();
   const plan = tipo === 'planificacion';
   const sh = plan ? generarPlanificacion_() : generarHojaImprimir_();
-  const url = 'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=pdf&gid=' + sh.getSheetId() +
-    '&size=A4&portrait=false&scale=4&gridlines=false&printtitle=false&sheetnames=false&pagenum=UNDEFINED' +
-    '&top_margin=0.3&bottom_margin=0.3&left_margin=0.3&right_margin=0.3&horizontal_alignment=CENTER';
-  const blob = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } }).getBlob();
   const nombre = plan ? 'Planificación vacaciones ' + ANIO + (t.tienda ? ' - ' + t.tienda : '') + '.pdf'
     : (/vacaciones/i.test(ss.getName()) ? ss.getName() : 'Vacaciones ' + ANIO + ' - ' + ss.getName()) + '.pdf';
-  const viejos = DriveApp.getFilesByName(nombre);
-  while (viejos.hasNext()) viejos.next().setTrashed(true);
-  const file = DriveApp.createFile(blob.setName(nombre));
-  return file.getUrl();
+  return guardarEnDrive_(exportarPdf_(ss, sh.getSheetId()), nombre).getUrl();
 }
