@@ -109,6 +109,11 @@ function preparar() {
     a.getRange(6, 1, 1, 2).setValues([['Tienda (solo para Planificación)', '']]);
     a.getRange(6, 1, 1, 1).setFontWeight('bold');
   }
+  // Día de inventario: ese día nadie puede coger vacaciones y sale como "Inventario"
+  if (!String(a.getRange(7, 1, 1, 1).getValues()[0][0]).trim()) {
+    a.getRange(7, 1, 1, 3).setValues([['Día de inventario', '', 'Escribe la fecha (por ejemplo 15/03/2027). Ese día nadie podrá coger vacaciones.']]);
+    a.getRange(7, 1, 1, 1).setFontWeight('bold');
+  }
 
   const hoja1 = ss.getSheetByName('Hoja 1') || ss.getSheetByName('Sheet1');
   if (hoja1 && hoja1.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(hoja1);
@@ -157,13 +162,14 @@ function leerTodo_() {
     if (k) festivos[k] = String(r[1] || 'Festivo');
   });
 
-  const aj = ss.getSheetByName(HOJA_AJUSTES).getRange(1, 2, 6, 1).getValues();
+  const aj = ss.getSheetByName(HOJA_AJUSTES).getRange(1, 2, 7, 1).getValues();
+  const inventario = fechaClave_(aj[6][0]);
   const correoAvisos = String(aj[3][0] || '').trim();
   const tienda = String(aj[5][0] || '').trim();
   const admin = String(aj[0][0]).trim().toUpperCase();
   const abierto = String(aj[1][0]).trim().toUpperCase() !== 'NO';
 
-  return { personas, reservas, dobles, festivos, admin, abierto, correoAvisos, tienda };
+  return { personas, reservas, dobles, festivos, admin, abierto, correoAvisos, tienda, inventario };
 }
 
 function fechaClave_(v) {
@@ -241,7 +247,7 @@ function vista_(t, quien) {
     });
     return {
       admin: true, abierto: t.abierto, anio: ANIO, festivos: t.festivos, bloqueados: MESES_BLOQUEADOS,
-      reservas: t.reservas, dobles: Object.keys(t.dobles), maxSemestre: MAX_SEMESTRE, objetivo: OBJETIVO_SEMESTRE,
+      reservas: t.reservas, dobles: Object.keys(t.dobles), inventario: t.inventario, maxSemestre: MAX_SEMESTRE, objetivo: OBJETIVO_SEMESTRE,
       personas: t.personas.map(p => {
         const u = usados[p.nombre] || [0, 0];
         const rv = revisarReglas(diasDe[p.nombre] || [], t.festivos, p.max, MAX_SEMANAS_FESTIVO);
@@ -261,7 +267,7 @@ function vista_(t, quien) {
   });
   return {
     admin: false, abierto: t.abierto, anio: ANIO, nombre: yo.nombre, max: yo.max, mios, ocupados, conHueco,
-    dobles: Object.keys(t.dobles), festivos: t.festivos,
+    dobles: Object.keys(t.dobles), inventario: t.inventario, festivos: t.festivos,
     bloqueados: MESES_BLOQUEADOS, maxSemestre: MAX_SEMESTRE, objetivo: OBJETIVO_SEMESTRE, maxFest: MAX_SEMANAS_FESTIVO
   };
 }
@@ -294,7 +300,7 @@ function guardar(cred, anadir, quitar) {
     const quedan = mios.filter(k => quitar.indexOf(k) < 0);
     const nuevos = [], ocupados = [];
     anadir.forEach(k => {
-      if (!esLaborable_(k, t.festivos) || mesBloqueado_(k)) return;
+      if (!esLaborable_(k, t.festivos) || mesBloqueado_(k) || k === t.inventario) return;
       const quien = t.reservas[k] || [];
       if (quien.indexOf(yo.nombre) >= 0) return;
       if (quien.length >= plazas_(t, k)) ocupados.push(k);
@@ -594,6 +600,7 @@ function generarHojaImprimir_() {
       let txt = d + ' ' + DIAS_CORTOS[dow];
       if (dow === 0 || dow === 6) { bg[r][m] = '#eef0f3'; fc[r][m] = '#6b7280'; }
       if (t.festivos[k]) { txt += '  ' + t.festivos[k]; bg[r][m] = '#fde2e2'; fc[r][m] = '#991b1b'; }
+      else if (k === t.inventario && dow !== 0 && dow !== 6) { txt += '  INVENTARIO'; bg[r][m] = '#fed7aa'; fc[r][m] = '#9a3412'; fw[r][m] = 'bold'; }
       else if (t.reservas[k] && t.reservas[k].length && esLaborable_(k, t.festivos)) {
         const ns = t.reservas[k];
         txt += '  ' + ns.join(' / ');
