@@ -497,6 +497,15 @@ function generarPlanificacion_() {
   const t = leerTodo_();
   const ss = SpreadsheetApp.getActive();
   const sh = ss.getSheetByName('Planificación') || ss.insertSheet('Planificación');
+  // Si la tienda se escribió directamente en la pestaña Planificación (junto a TIENDA),
+  // se guarda en Ajustes para que no se pierda al rehacer la pestaña.
+  if (!t.tienda && sh.getLastRow() >= 2) {
+    const escrita = sh.getRange(2, 9, 1, 4).getValues()[0].map(v => String(v).trim()).filter(v => v && v !== 'TIENDA')[0];
+    if (escrita) {
+      ss.getSheetByName(HOJA_AJUSTES).getRange(6, 1, 1, 2).setValues([['Tienda (solo para Planificación)', escrita]]);
+      t.tienda = escrita;
+    }
+  }
   sh.clear();
   sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).breakApart();
 
